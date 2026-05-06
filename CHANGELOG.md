@@ -7,5 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-05-06
+
 ### Added
-- Initial scaffold.
+- `DDSketch` value type — Sendable, Foundation-free streaming quantile sketch with relative-error guarantees.
+- Construction: `DDSketch()` (default α=0.01, unbounded), `DDSketch(relativeAccuracy:)`, `DDSketch(relativeAccuracy:maxNumBins:)` (memory-bounded via collapsing-lowest).
+- Insertion: `add(_:)` and `add(_:weight:)` for unweighted / weighted samples; supports positive, negative, and zero values.
+- Merging: `merge(_:)` — exact, fully mergeable; throws `mergeIncompatible` on α or store-kind mismatch.
+- Queries: `quantile(_:)` (returns nil for empty), `count`, `sum`, `min`, `max`, `average`, `isEmpty`, `relativeAccuracy`, `bucketCounts()`.
+- `DDSketch.Bucket` struct exposing bucket boundaries + counts for tooling/serialization.
+- `DDSketchError` typed error enum (`invalidRelativeAccuracy`, `invalidQuantile`, `mergeIncompatible`, `invalidMaxNumBins`).
+- Internal logarithmic index mapping per Masson/Rim/Lee 2019 (relative-error bound = α exactly).
+- Internal `UnboundedDenseStore` and `CollapsingLowestDenseStore`.
+- DocC documentation, full README example, NOTICE crediting upstream `sketches-ddsketch` Rust crate, `sketches-java`, and the original VLDB paper.
+
+### Limitations (out of scope for v0.1)
+- Cubically-interpolated index mapping (Datadog's prod fast path; ~5× faster on insertion, slightly looser bound).
+- `CollapsingHighestDenseStore`. Mirror of lowest-collapsing; rarely useful in observability.
+- Sparse / paginated stores.
+- Protobuf serialization (Datadog Agent wire format). Composes naturally with swift-varint when added.
+- t-digest. Different algorithm; would be a separate package if shipped at all.
+- Public `IndexMapping` / `Store` protocol surface.
