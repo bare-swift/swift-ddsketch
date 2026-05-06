@@ -175,4 +175,73 @@ public struct DDSketch: Sendable {
         }
         return found ?? _max
     }
+
+    /// Merge `other` into `self`. Both sketches must share `relativeAccuracy`
+    /// (within 1e-12) and use the same store kind.
+    public mutating func merge(_ other: DDSketch) throws(DDSketchError) {
+        let alphaDelta: Double = abs(self.mapping.relativeAccuracy - other.mapping.relativeAccuracy)
+        guard alphaDelta < 1e-12 else { throw .mergeIncompatible }
+        switch (self.storage, other.storage) {
+        case (.unbounded(var sp, var sn), .unbounded(let op, let on)):
+            sp.merge(op)
+            sn.merge(on)
+            self.storage = .unbounded(positive: sp, negative: sn)
+        case (.collapsing(var sp, var sn), .collapsing(let op, let on)):
+            guard sp.kind == op.kind else { throw .mergeIncompatible }
+            sp.merge(op)
+            sn.merge(on)
+            self.storage = .collapsing(positive: sp, negative: sn)
+        default:
+            throw .mergeIncompatible
+        }
+        self.zeroCount += other.zeroCount
+        if other._count > 0 {
+            if self._count == 0 {
+                self._min = other._min
+                self._max = other._max
+            } else {
+                if other._min < self._min { self._min = other._min }
+                if other._max > self._max { self._max = other._max }
+            }
+            self._sum += other._sum
+            self._count += other._count
+        }
+    }
+
+    /// Iterate buckets in value-ascending order: negatives by magnitude
+    /// descending, then zero (if non-empty), then positives ascending.
+    public func bucketCounts() -> [Bucket] {
+        var out: [Bucket] = []
+        switch storage {
+        case .unbounded(let p, let n):
+            n.iterateBuckets(ascending: false) { idx, count in
+                let lo: Double = -mapping.upperBound(idx)
+                let hi: Double = -mapping.lowerBound(idx)
+                out.append(Bucket(lowerBound: lo, upperBound: hi, count: count))
+            }
+            if zeroCount > 0 {
+                out.append(Bucket(lowerBound: 0, upperBound: 0, count: zeroCount))
+            }
+            p.iterateBuckets(ascending: true) { idx, count in
+                let lo: Double = mapping.lowerBound(idx)
+                let hi: Double = mapping.upperBound(idx)
+                out.append(Bucket(lowerBound: lo, upperBound: hi, count: count))
+            }
+        case .collapsing(let p, let n):
+            n.iterateBuckets(ascending: false) { idx, count in
+                let lo: Double = -mapping.upperBound(idx)
+                let hi: Double = -mapping.lowerBound(idx)
+                out.append(Bucket(lowerBound: lo, upperBound: hi, count: count))
+            }
+            if zeroCount > 0 {
+                out.append(Bucket(lowerBound: 0, upperBound: 0, count: zeroCount))
+            }
+            p.iterateBuckets(ascending: true) { idx, count in
+                let lo: Double = mapping.lowerBound(idx)
+                let hi: Double = mapping.upperBound(idx)
+                out.append(Bucket(lowerBound: lo, upperBound: hi, count: count))
+            }
+        }
+        return out
+    }
 }
