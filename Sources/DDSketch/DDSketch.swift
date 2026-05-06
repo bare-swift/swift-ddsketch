@@ -112,4 +112,67 @@ public struct DDSketch: Sendable {
             zeroCount += weight
         }
     }
+
+    // MARK: - Queries
+
+    /// Returns the value at the q-th quantile, or `nil` if the sketch is empty.
+    ///
+    /// The returned value satisfies `|result - trueQuantile| / |trueQuantile| ≤ α`
+    /// (relative-error guarantee), except at exactly zero where the absolute
+    /// error is bounded by the bucket width near zero.
+    public func quantile(_ q: Double) throws(DDSketchError) -> Double? {
+        guard q >= 0.0, q <= 1.0 else { throw .invalidQuantile }
+        if _count == 0 { return nil }
+        // Edge cases: q=0 → minimum, q=1 → maximum. Avoids subtle off-by-one
+        // in the cumulative walk when zeroCount is zero.
+        if q == 0.0 { return _min }
+        if q == 1.0 { return _max }
+        let rank: Double = q * _count
+        var cumulative: Double = 0
+        var found: Double? = nil
+
+        switch storage {
+        case .unbounded(let p, let n):
+            n.iterateBuckets(ascending: false) { idx, count in
+                if found != nil { return }
+                cumulative += count
+                if cumulative >= rank {
+                    found = -mapping.value(idx)
+                }
+            }
+            if found != nil { return found }
+            cumulative += zeroCount
+            if cumulative >= rank {
+                return 0.0
+            }
+            p.iterateBuckets(ascending: true) { idx, count in
+                if found != nil { return }
+                cumulative += count
+                if cumulative >= rank {
+                    found = mapping.value(idx)
+                }
+            }
+        case .collapsing(let p, let n):
+            n.iterateBuckets(ascending: false) { idx, count in
+                if found != nil { return }
+                cumulative += count
+                if cumulative >= rank {
+                    found = -mapping.value(idx)
+                }
+            }
+            if found != nil { return found }
+            cumulative += zeroCount
+            if cumulative >= rank {
+                return 0.0
+            }
+            p.iterateBuckets(ascending: true) { idx, count in
+                if found != nil { return }
+                cumulative += count
+                if cumulative >= rank {
+                    found = mapping.value(idx)
+                }
+            }
+        }
+        return found ?? _max
+    }
 }
