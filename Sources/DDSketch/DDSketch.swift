@@ -1,13 +1,115 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Copyright (c) 2026 The bare-swift Project Authors.
 
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
+
 /// Sendable, Foundation-free DDSketch — a streaming quantile sketch with
 /// relative-error guarantees.
 ///
 /// For any input distribution, ``quantile(_:)`` returns a value within
 /// `(1 ± α)` of the true `q`-th quantile of the inserted samples.
 public struct DDSketch: Sendable {
+    enum Storage: Sendable {
+        case unbounded(positive: UnboundedDenseStore, negative: UnboundedDenseStore)
+        case collapsing(positive: CollapsingLowestDenseStore, negative: CollapsingLowestDenseStore)
+    }
+
+    let mapping: LogarithmicMapping
+    var storage: Storage
+    var zeroCount: Double = 0
+    var _min: Double = .nan
+    var _max: Double = .nan
+    var _sum: Double = 0
+    var _count: Double = 0
+
     public init() {
-        fatalError("not implemented yet — Task 10")
+        self.mapping = LogarithmicMapping(relativeAccuracy: 0.01)
+        self.storage = .unbounded(positive: UnboundedDenseStore(),
+                                  negative: UnboundedDenseStore())
+    }
+
+    public init(relativeAccuracy: Double) throws(DDSketchError) {
+        guard relativeAccuracy > 0, relativeAccuracy < 1 else {
+            throw .invalidRelativeAccuracy
+        }
+        self.mapping = LogarithmicMapping(relativeAccuracy: relativeAccuracy)
+        self.storage = .unbounded(positive: UnboundedDenseStore(),
+                                  negative: UnboundedDenseStore())
+    }
+
+    public init(relativeAccuracy: Double, maxNumBins: Int) throws(DDSketchError) {
+        guard relativeAccuracy > 0, relativeAccuracy < 1 else {
+            throw .invalidRelativeAccuracy
+        }
+        guard maxNumBins > 0 else {
+            throw .invalidMaxNumBins
+        }
+        self.mapping = LogarithmicMapping(relativeAccuracy: relativeAccuracy)
+        self.storage = .collapsing(positive: CollapsingLowestDenseStore(maxNumBins: maxNumBins),
+                                   negative: CollapsingLowestDenseStore(maxNumBins: maxNumBins))
+    }
+
+    // MARK: - Public properties
+
+    public var relativeAccuracy: Double { mapping.relativeAccuracy }
+    public var count: Double { _count }
+    public var sum: Double { _sum }
+    public var min: Double { _min }
+    public var max: Double { _max }
+    public var isEmpty: Bool { _count == 0 }
+    public var average: Double {
+        if _count == 0 { return .nan }
+        return _sum / _count
+    }
+
+    // MARK: - Insertion
+
+    public mutating func add(_ value: Double) {
+        add(value, weight: 1.0)
+    }
+
+    public mutating func add(_ value: Double, weight: Double) {
+        if weight <= 0 { return }
+        if _count == 0 {
+            _min = value
+            _max = value
+        } else {
+            if value < _min { _min = value }
+            if value > _max { _max = value }
+        }
+        let delta: Double = value * weight
+        _sum += delta
+        _count += weight
+
+        if value > mapping.minIndexableValue {
+            let idx: Int = mapping.index(value)
+            switch storage {
+            case .unbounded(var p, let n):
+                p.add(index: idx, count: weight)
+                storage = .unbounded(positive: p, negative: n)
+            case .collapsing(var p, let n):
+                p.add(index: idx, count: weight)
+                storage = .collapsing(positive: p, negative: n)
+            }
+        } else if value < -mapping.minIndexableValue {
+            let absV: Double = -value
+            let idx: Int = mapping.index(absV)
+            switch storage {
+            case .unbounded(let p, var n):
+                n.add(index: idx, count: weight)
+                storage = .unbounded(positive: p, negative: n)
+            case .collapsing(let p, var n):
+                n.add(index: idx, count: weight)
+                storage = .collapsing(positive: p, negative: n)
+            }
+        } else {
+            zeroCount += weight
+        }
     }
 }

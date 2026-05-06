@@ -23,9 +23,9 @@ protocol Store: Sendable {
 /// Bucket counts in a contiguous `[Double]` plus an `offset` indicating which
 /// bucket index lives at array slot 0. Grows in either direction on demand.
 struct UnboundedDenseStore: Store {
-    @usableFromInline var counts: [Double] = []
-    @usableFromInline var offset: Int = 0
-    @usableFromInline var _totalCount: Double = 0
+    var counts: [Double] = []
+    var offset: Int = 0
+    var _totalCount: Double = 0
 
     var totalCount: Double { _totalCount }
     var isEmpty: Bool { _totalCount == 0 }
@@ -97,10 +97,10 @@ struct UnboundedDenseStore: Store {
 /// the next-lowest, and the array shifts. Preserves high-quantile accuracy
 /// at the cost of low-tail resolution.
 struct CollapsingLowestDenseStore: Store {
-    @usableFromInline var counts: [Double] = []
-    @usableFromInline var offset: Int = 0
-    @usableFromInline var _totalCount: Double = 0
-    @usableFromInline let maxNumBins: Int
+    var counts: [Double] = []
+    var offset: Int = 0
+    var _totalCount: Double = 0
+    let maxNumBins: Int
 
     init(maxNumBins: Int) {
         precondition(maxNumBins > 0, "maxNumBins must be > 0")
@@ -189,7 +189,6 @@ struct CollapsingLowestDenseStore: Store {
 
     /// Collapse the lowest `shift` buckets: their counts roll into the next
     /// available bucket; `offset` advances by `shift`; array shrinks at the front.
-    @usableFromInline
     mutating func collapseLowest(by shift: Int) {
         guard shift > 0 else { return }
         let s: Int = min(shift, counts.count)
