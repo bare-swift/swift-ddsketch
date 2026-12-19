@@ -19,13 +19,13 @@ The Swift translation:
   one in `ceil` vs `floor`, and bucket boundary inclusivity bugs that property
   tests might miss.
 
-## Out of scope for v0.1 (no Swift counterpart)
+## Out of scope (no Swift counterpart)
 
 - Cubically-interpolated index mapping. Datadog's prod fast path; ~5× faster
   on insertion, slightly looser bound. Same wire format on bucket indices.
-  Defer to v0.2; documented in CHANGELOG.
+  A later minor release may add it.
 - `CollapsingHighestDenseStore`. Symmetric mirror of lowest-collapsing;
-  rarely useful in observability practice. Defer to v0.2.
+  rarely useful in observability practice. A later minor release may add it.
 - Sparse / paginated stores.
 - Protobuf serialization (Datadog Agent wire format). Composes with
   swift-varint when added.
